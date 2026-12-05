@@ -12,6 +12,8 @@ import '../review/review_service.dart';
 import '../review/review_sheet.dart';
 import '../../core/alerts/alert_service.dart';
 import '../study/study_service.dart';
+import '../../core/network/api_client.dart';
+import '../ranking/ppi_progress_screen.dart' show ensurePpiVisibility, ppiVisible;
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -24,6 +26,8 @@ class ProfileScreen extends StatelessWidget {
     final review = context.watch<ReviewService>();
     final study = context.watch<StudyService>();
     final isAdmin = context.watch<AdminAccess>().canManage;
+    // « Pratique musicale (PPI) » : seulement pour les comptes à qui l'admin EducaDim l'a ouverte
+    ensurePpiVisibility(context.read<ApiClient>(), auth.identity);
     final t = Theme.of(context);
     final muted = t.colorScheme.onSurface.withValues(alpha: 0.6);
     final name = auth.fullName.isEmpty ? tr('Utilisateur') : auth.fullName;
@@ -71,7 +75,7 @@ class ProfileScreen extends StatelessWidget {
       ],
 
       const SectionTitle('Mon apprentissage'),
-      _Group([
+      ValueListenableBuilder<bool?>(valueListenable: ppiVisible, builder: (context, showPpi, _) => _Group([
         _Item(Icons.insights_rounded, 'Ma progression', () => context.push('/progress')),
         _Item(Icons.local_fire_department_rounded, 'Mon rythme d’étude', () => context.push('/study/plan'),
             subtitle: study.hasPlan ? tr('{n} jour(s) par semaine', {'n': study.weekdays.length}) : null),
@@ -79,11 +83,11 @@ class ProfileScreen extends StatelessWidget {
         _Item(Icons.checklist_rounded, 'Mes tâches d’étude', () => context.push('/tasks')),
         _Item(Icons.emoji_events_rounded, 'Classement par points', () => context.push('/ranking')),
         _Item(Icons.military_tech_rounded, 'Mes badges', () => context.push('/badges')),
-        _Item(Icons.piano_rounded, 'Pratique musicale (PPI)', () => context.push('/ppi-progress')),
+        if (showPpi == true) _Item(Icons.piano_rounded, 'Pratique musicale (PPI)', () => context.push('/ppi-progress')),
         _Item(Icons.workspace_premium_rounded, 'Mes certificats', () => context.push('/certificates')),
         _Item(Icons.menu_book_rounded, 'Mes documents', () => context.push('/documents')),
         _Item(Icons.download_for_offline_rounded, 'Téléchargements', () => context.push('/downloads')),
-      ]),
+      ])),
       const SizedBox(height: 14),
 
       const SectionTitle('Préférences'),

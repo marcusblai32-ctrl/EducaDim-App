@@ -26,10 +26,36 @@ class PpiItem {
 }
 
 class PpiProgress {
-  PpiProgress(this.courses, this.avg, this.done, this.exercises, this.minutes, this.attempts);
+  PpiProgress(this.courses, this.avg, this.done, this.exercises, this.minutes, this.attempts, {this.visible = true});
   final List<PpiCourse> courses;
+
+  /// L'administrateur EducaDim a donné accès à la pratique PPI à ce compte (sinon le menu est caché).
+  final bool visible;
   final double? avg;
   final int done, exercises, minutes, attempts;
+}
+
+/// Accès à la pratique PPI pour le compte connecté : null = pas encore demandé au serveur.
+final ValueNotifier<bool?> ppiVisible = ValueNotifier<bool?>(null);
+bool _askingVisible = false;
+String? _visibleFor;
+
+/// Demande une fois au serveur si la pratique PPI est montrée à ce compte (menu du profil).
+/// [account] : identité du compte connecté (un autre compte = nouvelle question).
+/// Appelé pendant la construction de l'écran : le travail est fait juste après (jamais de changement en pleine construction).
+void ensurePpiVisibility(ApiClient api, String? account) {
+  if (account == _visibleFor && (ppiVisible.value != null || _askingVisible)) return;
+  Future<void>.microtask(() => _ensure(api, account));
+}
+
+void _ensure(ApiClient api, String? account) {
+  if (account != _visibleFor) {
+    _visibleFor = account;
+    ppiVisible.value = null;
+  }
+  if (account == null || ppiVisible.value != null || _askingVisible) return;
+  _askingVisible = true;
+  loadPpiProgress(api).then((_) {}, onError: (_) {}).whenComplete(() => _askingVisible = false);
 }
 
 double _d(dynamic v) => v is num ? v.toDouble() : 0;
@@ -57,8 +83,12 @@ Future<PpiProgress> loadPpiProgress(ApiClient api) async {
             ],
           ),
     ];
+    // ancien serveur (sans « visible ») : on montre comme avant
+    final visible = m['visible'] != false;
+    ppiVisible.value = visible;
     return PpiProgress(courses, t['avg'] is num ? _d(t['avg']) : null, _i(t['completed']),
-        _i(t['exercises']), _i(t['minutes']), _i(t['attempts']));
+        _i(t['exercises']), _i(t['minutes']), _i(t['attempts']),
+        visible: visible);
   } on DioException catch (e) {
     throw mapDio(e);
   }
@@ -89,6 +119,12 @@ class PpiProgressScreen extends StatelessWidget {
       body: AsyncView<PpiProgress>(
         load: () => loadPpiProgress(api),
         builder: (context, p, reload) {
+          if (!p.visible) {
+            return const EmptyState(
+                icon: Icons.lock_outline_rounded,
+                title: 'Pratique musicale non activée',
+                message: 'La pratique PPI n’est pas activée pour votre compte. Contactez EducaDim si vous utilisez PPI.');
+          }
           if (p.courses.isEmpty) {
             return const EmptyState(
                 icon: Icons.piano_rounded,
